@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="th" ng-app="foodApp">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>สั่งอาหารออนไลน์ - แซ่บอีสานเด็ด</title>
+  
+  <!-- Google Fonts: Prompt & Kanit -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  
+  <!-- Font Awesome 6 Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  
+  <!-- Main CSS -->
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body ng-controller="CustomerController">
+
+  <!-- Header & Store Banner -->
+  <header class="header-hero">
+    <div class="header-top">
+      <div class="store-brand">
+        <img src="image/logo.webp" alt="โลโก้ร้าน" class="store-logo" onerror="this.src='logo.webp'">
+        <div class="store-info">
+          <h1>ครัวแซ่บอีสาน</h1>
+          <p><i class="fa-solid fa-utensils"></i> อาหารอีสานรสเด็ด สด สะอาด อร่อย</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button class="btn-icon" title="ติดตามสถานะออเดอร์" ng-if="activeOrder" ng-click="showSuccessModal = true">
+          <i class="fa-solid fa-receipt"></i>
+        </button>
+        <button class="btn-icon" title="ตั้งค่าเชื่อมต่อ Google Sheets" ng-click="showSettingsModal = true">
+          <i class="fa-solid fa-gear"></i>
+        </button>
+        <a href="dashboard.html" class="btn-icon" title="ไปหน้าร้านค้า Dashboard">
+          <i class="fa-solid fa-desktop"></i>
+        </a>
+      </div>
+    </div>
+
+    <!-- Table Badge Selector -->
+    <div>
+      <div class="table-badge-select" ng-click="showTableSelectModal = true">
+        <i class="fa-solid fa-chair text-primary"></i>
+        <span>{{ tableNo }}</span>
+        <i class="fa-solid fa-chevron-down" style="font-size: 0.75rem; margin-left: 4px;"></i>
+      </div>
+      <span ng-if="isLiveBackend" style="font-size: 0.8rem; margin-left: 10px; opacity: 0.9;">
+        <i class="fa-solid fa-circle-check"></i> เชื่อมต่อชีตแล้ว
+      </span>
+      <span ng-if="!isLiveBackend" style="font-size: 0.8rem; margin-left: 10px; opacity: 0.8;">
+        <i class="fa-solid fa-info-circle"></i> โหมดทดสอบ (ยังไม่ใส่ URL ชีต)
+      </span>
+    </div>
+  </header>
+
+  <!-- Search Box -->
+  <div class="search-container">
+    <div class="search-box">
+      <i class="fa-solid fa-magnifying-glass"></i>
+      <input type="text" ng-model="searchQuery" placeholder="ค้นหาเมนูอาหารอร่อยๆ เช่น ส้มตำ, ไก่ย่าง...">
+      <i class="fa-solid fa-xmark" ng-if="searchQuery" ng-click="searchQuery = ''" style="cursor: pointer; color: #94a3b8;"></i>
+    </div>
+  </div>
+
+  <!-- Category Filter Tabs -->
+  <div class="category-container">
+    <div class="category-list">
+      <button 
+        ng-repeat="cat in categories" 
+        class="category-btn" 
+        ng-class="{'active': activeCategory === cat}"
+        ng-click="setCategory(cat)">
+        {{ cat }}
+      </button>
+    </div>
+  </div>
+
+  <!-- Main Menu Grid -->
+  <main class="container">
+    <!-- Loading State -->
+    <div ng-if="loading" style="text-align: center; padding: 40px;">
+      <div class="spinner"></div>
+      <p style="margin-top: 10px; color: #64748b;">กำลังโหลดเมนูอาหาร...</p>
+    </div>
+
+    <!-- Empty State -->
+    <div class="empty-state" ng-if="!loading && (menuList | filter:menuFilter).length === 0">
+      <i class="fa-solid fa-bowl-food"></i>
+      <h3>ไม่พบเมนูที่ค้นหา</h3>
+      <p>ลองค้นหาด้วยคำอื่น หรือเลือกหมวดหมู่อื่นดูนะครับ</p>
+    </div>
+
+    <!-- Menu Cards -->
+    <div class="menu-grid" ng-if="!loading">
+      <div class="menu-card" ng-repeat="item in menuList | filter:menuFilter">
+        <div class="menu-card-img-wrap">
+          <img ng-src="{{ item.image }}" alt="{{ item.name }}" class="menu-card-img" onerror="this.src='image/somtum.jpg'">
+          <span class="menu-category-tag">{{ item.category }}</span>
+        </div>
+        <div class="menu-card-body">
+          <h3 class="menu-card-title">{{ item.name }}</h3>
+          <p class="menu-card-desc">{{ item.description }}</p>
+          <div class="menu-card-footer">
+            <div class="menu-card-price">
+              ฿{{ item.price }} <span>/ จาน</span>
+            </div>
+            <button class="btn-add-cart" ng-click="addToCart(item)">
+              <i class="fa-solid fa-plus"></i> สั่งอาหาร
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Sticky Floating Cart Bar -->
+  <div class="floating-cart-bar" ng-if="cart.length > 0" ng-click="showCartModal = true">
+    <div class="cart-bar-left">
+      <div class="cart-icon-badge">
+        <i class="fa-solid fa-basket-shopping"></i>
+        <div class="cart-badge-count">{{ getCartCount() }}</div>
+      </div>
+      <div class="cart-bar-info">
+        <span class="cart-bar-items">{{ cart.length }} รายการ ({{ tableNo }})</span>
+        <span class="cart-bar-total">฿{{ getCartTotal() | number:0 }}</span>
+      </div>
+    </div>
+    <button class="btn-cart-view">
+      ดูตะกร้า <i class="fa-solid fa-arrow-right"></i>
+    </button>
+  </div>
+
+  <!-- Cart & Checkout Modal -->
+  <div class="modal-overlay" ng-if="showCartModal" ng-click="showCartModal = false">
+    <div class="modal-content" ng-click="$event.stopPropagation()">
+      <div class="modal-header">
+        <div class="modal-title">
+          <i class="fa-solid fa-cart-shopping text-primary"></i>
+          ตะกร้าอาหารของคุณ ({{ tableNo }})
+        </div>
+        <button class="modal-close-btn" ng-click="showCartModal = false">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div ng-if="cart.length === 0" class="empty-state" style="padding: 20px 0;">
+          <i class="fa-solid fa-cart-arrow-down"></i>
+          <p>ยังไม่มีรายการอาหารในตะกร้า</p>
+        </div>
+
+        <div ng-if="cart.length > 0">
+          <div class="cart-item-row" ng-repeat="item in cart">
+            <div class="cart-item-info">
+              <img ng-src="{{ item.image }}" class="cart-item-img" onerror="this.src='image/somtum.jpg'">
+              <div>
+                <div class="cart-item-name">{{ item.name }}</div>
+                <div class="cart-item-price">฿{{ item.price }} x {{ item.qty }} = ฿{{ item.price * item.qty }}</div>
+                <input type="text" ng-model="item.notes" placeholder="ระบุพิเศษ เช่น ไม่เผ็ด..." style="font-size: 0.8rem; padding: 3px 6px; border: 1px solid #e2e8f0; border-radius: 4px; margin-top: 4px; width: 100%;">
+              </div>
+            </div>
+            <div class="cart-item-actions">
+              <button class="qty-btn" ng-click="decreaseQty(item)">-</button>
+              <span class="qty-number">{{ item.qty }}</span>
+              <button class="qty-btn" ng-click="increaseQty(item)">+</button>
+              <button class="qty-btn" style="color: #ef4444;" ng-click="removeFromCart(item)" title="ลบรายการ">
+                <i class="fa-solid fa-trash" style="font-size: 0.75rem;"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Subtotal Summary -->
+          <div class="cart-subtotal-box">
+            <div class="subtotal-line">
+              <span>จำนวนรวม:</span>
+              <span>{{ getCartCount() }} รายการ</span>
+            </div>
+            <div class="subtotal-line total">
+              <span>ยอดรวมทั้งสิ้น:</span>
+              <span>฿{{ getCartTotal() | number:0 }}</span>
+            </div>
+          </div>
+
+          <!-- Customer Info & Notes -->
+          <div style="margin-top: 16px;">
+            <div class="form-group">
+              <label class="form-label">หมายเลขโต๊ะ / การรับประทาน</label>
+              <select class="form-control" ng-model="tableNo">
+                <option ng-repeat="t in tableOptions" value="{{ t }}">{{ t }}</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">ชื่อผู้สั่ง (ไม่ระบุก็ได้)</label>
+              <input type="text" class="form-control" ng-model="customerName" placeholder="เช่น คุณเอ, คุณนัท">
+            </div>
+            <div class="form-group">
+              <label class="form-label">หมายเหตุเพิ่มเติมถึงครัว</label>
+              <textarea class="form-control" rows="2" ng-model="orderNotes" placeholder="เช่น ขอน้ำจิ้มแจ่วเพิ่ม, แยกพริก"></textarea>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer" ng-if="cart.length > 0">
+        <button class="btn btn-secondary" ng-click="clearCart()">ล้างตะกร้า</button>
+        <button class="btn btn-primary" ng-click="submitOrder()" ng-disabled="submitting">
+          <span ng-if="submitting"><div class="spinner" style="width: 14px; height: 14px; border-width: 2px;"></div> กำลังส่งออเดอร์...</span>
+          <span ng-if="!submitting"><i class="fa-solid fa-paper-plane"></i> ยืนยันการสั่งอาหาร (฿{{ getCartTotal() | number:0 }})</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Table Selection Modal -->
+  <div class="modal-overlay" ng-if="showTableSelectModal" ng-click="showTableSelectModal = false">
+    <div class="modal-content" style="max-width: 400px;" ng-click="$event.stopPropagation()">
+      <div class="modal-header">
+        <div class="modal-title"><i class="fa-solid fa-chair text-primary"></i> เลือกหมายเลขโต๊ะ</div>
+        <button class="modal-close-btn" ng-click="showTableSelectModal = false"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="modal-body">
+        <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px;">
+          <button 
+            ng-repeat="t in tableOptions" 
+            class="btn" 
+            ng-class="{'btn-primary': tableNo === t, 'btn-secondary': tableNo !== t}"
+            ng-click="tableNo = t; showTableSelectModal = false;">
+            {{ t }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Order Success & Tracking Modal -->
+  <div class="modal-overlay" ng-if="showSuccessModal" ng-click="showSuccessModal = false">
+    <div class="modal-content" ng-click="$event.stopPropagation()">
+      <div class="modal-header">
+        <div class="modal-title"><i class="fa-solid fa-circle-check text-success"></i> สถานะการสั่งอาหาร</div>
+        <button class="modal-close-btn" ng-click="showSuccessModal = false"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="modal-body">
+        <div class="success-card">
+          <div class="success-icon-wrap">
+            <i class="fa-solid fa-bell-concierge"></i>
+          </div>
+          <h2 style="font-size: 1.3rem; margin-bottom: 4px;">สั่งอาหารเรียบร้อยแล้ว!</h2>
+          <p style="color: #64748b; font-size: 0.9rem;">ครัวได้รับรายการอาหารของท่านแล้ว กำลังเตรียมความอร่อย</p>
+
+          <div class="order-tracker-box">
+            <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
+              <span style="color: #64748b;">รหัสออเดอร์:</span>
+              <strong style="font-family: monospace;">{{ activeOrder.orderId }}</strong>
+            </div>
+            <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
+              <span style="color: #64748b;">โต๊ะ:</span>
+              <strong>{{ activeOrder.tableNo }}</strong>
+            </div>
+            <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
+              <span style="color: #64748b;">ยอดรวม:</span>
+              <strong style="color: #ea580c;">฿{{ activeOrder.totalPrice | number:0 }}</strong>
+            </div>
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 12px; padding-top: 8px; border-top: 1px dashed #cbd5e1;">
+              <span style="color: #64748b;">สถานะปัจจุบัน:</span>
+              <span class="badge-status" ng-class="{
+                'badge-pending': activeOrder.status === 'PENDING',
+                'badge-cooking': activeOrder.status === 'COOKING',
+                'badge-served': activeOrder.status === 'SERVED',
+                'badge-completed': activeOrder.status === 'COMPLETED' || activeOrder.status === 'PAID',
+                'badge-cancelled': activeOrder.status === 'CANCELLED'
+              }">
+                <span ng-if="activeOrder.status === 'PENDING'">⏳ รอร้านรับออเดอร์</span>
+                <span ng-if="activeOrder.status === 'COOKING'">🔥 กำลังปรุงอาหาร</span>
+                <span ng-if="activeOrder.status === 'SERVED'">🍽️ เสิร์ฟแล้ว</span>
+                <span ng-if="activeOrder.status === 'COMPLETED' || activeOrder.status === 'PAID'">✅ ชำระเงิน/เสร็จสิ้น</span>
+                <span ng-if="activeOrder.status === 'CANCELLED'">❌ ยกเลิกแล้ว</span>
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" ng-click="checkActiveOrderStatus()">
+          <i class="fa-solid fa-rotate"></i> ตรวจสอบสถานะใหม่
+        </button>
+        <button class="btn btn-primary" ng-click="showSuccessModal = false">สั่งอาหารเพิ่ม</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- API Settings Modal -->
+  <div class="modal-overlay" ng-if="showSettingsModal" ng-click="showSettingsModal = false">
+    <div class="modal-content" ng-click="$event.stopPropagation()">
+      <div class="modal-header">
+        <div class="modal-title"><i class="fa-solid fa-plug text-primary"></i> ตั้งค่าเชื่อมต่อ Google Sheets</div>
+        <button class="modal-close-btn" ng-click="showSettingsModal = false"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size: 0.88rem; color: #64748b; margin-bottom: 14px;">
+          นำ <strong>Web App URL</strong> ที่ได้จากการ Deploy Google Apps Script มาใส่ที่นี่ เพื่อให้ระบบอ่านเมนูและบันทึกออเดอร์เข้า Google Sheets จริง
+        </p>
+        <div class="form-group">
+          <label class="form-label">Google Apps Script Web App URL</label>
+          <input type="text" class="form-control" ng-model="apiUrlInput" placeholder="https://script.google.com/macros/s/AKfycb.../exec">
+        </div>
+        <div style="background: #f8fafc; border: 1px solid #e2e8f0; padding: 12px; border-radius: 8px; font-size: 0.82rem; color: #475569;">
+          <strong>💡 คำแนะนำ:</strong> หากยังไม่มี URL สามารถดูคู่มือและโค้ดได้ในโฟลเดอร์ <code>gas/README.md</code> และ <code>gas/Code.gs</code> (ระบบมีข้อมูลจำลองให้ทดสอบสั่งได้ทันที)
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" ng-click="showSettingsModal = false">ปิด</button>
+        <button class="btn btn-primary" ng-click="saveApiSettings()">บันทึกการเชื่อมต่อ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Quick Toast Notification -->
+  <div ng-if="toastMessage" style="position: fixed; top: 20px; left: 50%; transform: translateX(-50%); background: #1e293b; color: #fff; padding: 10px 20px; border-radius: 9999px; font-size: 0.9rem; font-weight: 500; box-shadow: 0 4px 15px rgba(0,0,0,0.2); z-index: 2000; animation: fadeIn 0.2s ease;">
+    {{ toastMessage }}
+  </div>
+
+  <!-- AngularJS 1.8.2 -->
+  <script src="https://ajax.googleapis.com/ajax/libs/angularjs/1.8.2/angular.min.js"></script>
+  
+  <!-- App JS & Controller -->
+  <script src="js/app.js"></script>
+  <script src="js/customerCtrl.js"></script>
+</body>
+</html>
